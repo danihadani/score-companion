@@ -23,6 +23,9 @@ board per film, does the timecode arithmetic, and shows how much music is done.
 - **Notes** — dated notes on each cue: what changed and why.
 - **Temp tracks** — the existing music the director placed in the edit. Search
   iTunes and listen to a 30-second preview before adding one.
+- **Cue sheet** — export every cue of the film, in film order, as a CSV file
+  that opens in Excel, Numbers or Google Sheets: name, scene, timecodes,
+  duration, status and the total music time.
 - **Automatic durations** — each cue's length as a timecode, at the project's
   frame rate.
 - **Clear errors** — a cue that ends before it starts, or a timecode like
@@ -83,6 +86,7 @@ Timecode is always non-drop: drop-frame isn't supported.
 | `DELETE /api/temp-tracks/:id` | Remove a temp track | 204 · 404 |
 | `GET /api/itunes/search?term=` | Songs from iTunes, with 30-second previews | 200 · 400 · 502 |
 | `GET /api/projects/:id/summary` | Music time and cue count, overall and per status | 200 · 404 |
+| `GET /api/projects/:id/cue-sheet` | The film's cue sheet, as a CSV file to download | 200 · 404 |
 | `GET /api/cues/:id/checklist` | What a cue still needs, in order | 200 · 404 |
 | `POST /api/cues/:id/checklist` | Add an item to a cue's checklist | 201 · 400 · 404 |
 | `PUT /api/checklist/:id` | Check or uncheck an item | 200 · 400 · 404 |
@@ -211,6 +215,23 @@ called `Dune'; DROP TABLE "Project"; --`. Prisma always sends the query and the
 values separately (a parameterized query), so a value can never become part of
 the SQL: that title is simply saved as text. The project builds no SQL from
 strings.
+
+### CSV injection
+
+The cue sheet is a CSV file that composers open in Excel or Numbers, and a
+spreadsheet runs any cell that starts with `=`, `+`, `-` or `@` as a formula.
+A scene called `=HYPERLINK("http://evil.example","Click")` would become a live
+link in the file. So every value goes through `csvCell` (`server/src/cueSheet.js`)
+on its way into the file:
+
+- a value that starts with `= + - @` gets a `'` in front, which makes it plain
+  text: `=1+1` shows as `=1+1`, not `2`;
+- a value with a comma, a quote or a line break is put inside quotes, with every
+  `"` written twice, so `Opening, desert` stays one cell.
+
+The download goes through `apiFetch`, so it carries the login token, and the
+route checks ownership like every other: another composer's cue sheet answers 404.
+Both rules are covered by tests in `cue-sheet.test.js`.
 
 ### Logging in
 
